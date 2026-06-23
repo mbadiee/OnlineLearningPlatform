@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+
+  # ============================================================
+  # SQL Server — دیتابیس
+  # ============================================================
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: onlinelearning-db
+    environment:
+      SA_PASSWORD: "OnlineLearning@2026"      # رمز عبور SA
+      ACCEPT_EULA: "Y"                         # قبول لایسنس Microsoft
+    ports:
+      - "1433:1433"                            # پورت SQL Server
+    volumes:
+      - sqlserver_data:/var/opt/mssql          # داده‌ها persistent می‌شوند
+    networks:
+      - onlinelearning-network
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P OnlineLearning@2026 -Q 'SELECT 1' -No"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ============================================================
+  # Seq — داشبورد لاگ
+  # ============================================================
+  seq:
+    image: datalust/seq:latest
+    container_name: onlinelearning-seq
+    environment:
+      ACCEPT_EULA: "Y"
+    ports:
+      - "5341:5341"                            # Serilog به این پورت لاگ می‌فرستد
+      - "8081:80"                              # داشبورد وب Seq روی localhost:8081
+    volumes:
+      - seq_data:/data
+    networks:
+      - onlinelearning-network
+
+  # ============================================================
+  # API — برنامه اصلی
+  # ============================================================
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: onlinelearning-api
+    environment:
+      # Connection String برای SQL Server داخل Docker
+      # از "sqlserver" به عنوان hostname استفاده می‌کنیم (نه localhost)
+      - ConnectionStrings__DefaultConnection=Server=sqlserver,1433;Database=OnlineLearningDb;User Id=sa;Password=OnlineLearning@2026;TrustServerCertificate=True;
+      - Jwt__Key=OnlineLearningPlatformSuperSecretKey2026!@#$%
+      - Jwt__Issuer=OnlineLearningAPI
+      - Jwt__Audience=OnlineLearningClients
+      - Jwt__ExpiryInHours=24
+      # Seq داخل Docker
+      - Serilog__WriteTo__2__Args__serverUrl=http://seq:5341
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+    ports:
+      - "8080:8080"                            # API روی localhost:8080
+    depends_on:
+      sqlserver:
+        condition: service_healthy             # صبر کن تا SQL Server آماده شود
+      seq:
+        condition: service_started
+    networks:
+      - onlinelearning-network
+
+# ============================================================
+# Volumes — برای نگه‌داری داده‌ها بعد از حذف Container
+# ============================================================
+volumes:
+  sqlserver_data:
+  seq_data:
+
+# ============================================================
+# Network — همه Container ها در یک شبکه داخلی هستند
+# ============================================================
+networks:
+  onlinelearning-network:
+    driver: bridge

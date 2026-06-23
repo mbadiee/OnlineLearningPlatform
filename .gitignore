@@ -1,0 +1,32 @@
+## Build output
+**/bin/
+**/obj/
+
+## Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## Logs
+**/Logs/
+*.log
+
+## Secrets & config (هرگز push نکن)
+**/appsettings.Development.json
+**/*.pfx
+**/*.p12
+
+## NuGet packages
+**/packages/
+*.nupkg
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Test results
+**/TestResults/
+*.trx
+*.coverage
